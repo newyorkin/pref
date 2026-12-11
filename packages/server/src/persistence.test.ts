@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, expect } from "vitest";
-import { createGame, gameView, type GameState } from "@pref/engine";
+import { applyGameAction, createGame, deal, gameView, type GameAction, type GameState, type Seat } from "@pref/engine";
 import { createGameServer } from "./index.js";
 import { lobby, request, socket, settings, session } from "./test-helpers.js";
 
@@ -45,6 +45,55 @@ test("restores the lobby, hands, version and idempotency, then continues play af
     actor.ws.send(JSON.stringify({ type: "join", tableId: table.tableId, seat })); await actor.next();
     actor.ws.send(JSON.stringify({ type: "gameAction", tableId: table.tableId, seat, actionId: "continued", expectedVersion: 3, payload: { action: gameView(state, seat).allowedActions[0] } }));
     expect(await actor.next()).toMatchObject({ type: "snapshot", version: 4 });
+  } finally { await server.close(); await rm(dir, { recursive: true, force: true }); }
+});
+
+test("keeps the recorded whole-whist result across a restart and command retry", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "pref-rounding-"));
+  const databasePath = path.join(dir, "pref.sqlite");
+  let server = createGameServer({ databasePath });
+  try {
+    let state = createGame({ ...settings, throwTalon: true }, { ...deal(42), roundingSeat: 1 });
+    const actions: readonly [Seat, GameAction][] = [
+      [0, { type: "auction", action: { type: "bid", bid: { type: "contract", level: 6, trump: "spades" } } }],
+      [1, { type: "auction", action: { type: "pass" } }],
+      [2, { type: "auction", action: { type: "pass" } }],
+      [0, { type: "throwTalon" }],
+    ];
+    for (const [seat, action] of actions) {
+      const transition = applyGameAction(state, seat, action);
+      expect(transition.accepted).toBe(true);
+      state = transition.state;
+    }
+
+    const tableId = "rounded";
+    server.addTable(tableId, state);
+    await server.listen();
+    const cookie = await session(server, "rounding-restart");
+    const join = () => JSON.stringify({ type: "join", tableId, seat: 0 });
+    const command = JSON.stringify({
+      type: "gameAction", tableId, seat: 0, actionId: "finish",
+      expectedVersion: 0, payload: { action: { type: "withoutThree" } },
+    });
+    const client = await socket(server, cookie);
+    client.ws.send(join());
+    await client.next();
+    client.ws.send(command);
+    const standing = [-33, 26, 7];
+    const result = {
+      type: "snapshot", version: 1,
+      state: { score: { standing }, deals: [{ delta: { standing } }] },
+    };
+    expect(await client.next()).toMatchObject(result);
+
+    await server.close();
+    server = createGameServer({ databasePath });
+    await server.listen();
+    const restored = await socket(server, cookie);
+    restored.ws.send(join());
+    expect(await restored.next()).toMatchObject(result);
+    restored.ws.send(command);
+    expect(await restored.next()).toMatchObject({ ...result, repeatedAction: true });
   } finally { await server.close(); await rm(dir, { recursive: true, force: true }); }
 });
 

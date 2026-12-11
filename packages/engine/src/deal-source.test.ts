@@ -26,3 +26,20 @@ test("requests a new supplied deal only when a deal ends, retaining pure seeded 
   expect(source).toHaveBeenCalledTimes(1);
   expect(state.dealtCards).toEqual(deal(999));
 });
+
+test("draws a rounding seat once for each supplied deal that lacks a draw", () => {
+  const settings = { raspasProgression: "111", raspasExit: "666", throwTalon: false, bulletTarget: 100 } as const;
+  const { hands, talon } = deal(123);
+  const supplied = Object.freeze({ hands, talon });
+  const random = vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(0.9);
+  try {
+    const first = createGame(settings, supplied);
+    const second = createGame(settings, supplied);
+    expect(random).toHaveBeenCalledTimes(2);
+    expect(first.dealtCards.roundingSeat).toBe(0);
+    expect(second.dealtCards.roundingSeat).toBe(2);
+    expect(supplied).not.toHaveProperty("roundingSeat");
+  } finally {
+    random.mockRestore();
+  }
+});

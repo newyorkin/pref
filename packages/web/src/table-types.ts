@@ -1,3 +1,5 @@
+import type { BulletScore, ScoreDelta } from "@pref/engine";
+
 export interface Card {
   suit: string;
   rank: number;
@@ -69,15 +71,8 @@ export interface GameSnapshot {
       [number, number, number],
       [number, number, number],
     ];
-    last?: {
-      bullet: [number, number, number];
-      mountain: [number, number, number];
-      whists: [
-        [number, number, number],
-        [number, number, number],
-        [number, number, number],
-      ];
-    };
+    standing?: BulletScore["standing"];
+    last?: PlayedDeal["delta"];
   };
   settlement?: [number, number, number] | null;
   raspasIndex: number;
@@ -129,6 +124,7 @@ export interface PlayedDeal {
       [number, number, number],
       [number, number, number],
     ];
+    standing?: ScoreDelta["standing"];
   };
   defense?: DealDefense;
 }
