@@ -1,3 +1,5 @@
+import type { Seat } from "./auction.js";
+
 export const SUITS = ["spades", "clubs", "diamonds", "hearts"] as const;
 export const RANKS = [7, 8, 9, 10, 11, 12, 13, 14] as const;
 
@@ -16,6 +18,7 @@ export interface Deal {
     readonly Card[],
   ];
   readonly talon: readonly Card[];
+  readonly roundingSeat?: Seat;
 }
 
 export function createDeck(): Card[] {
@@ -42,6 +45,7 @@ export function deal(seed: number): Deal {
       deck.slice(20, 30),
     ],
     talon: deck.slice(30),
+    roundingSeat: Math.floor(random() * 3) as Seat,
   };
 }
 

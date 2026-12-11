@@ -335,9 +335,9 @@ export function BulletSheet({
   deals?: readonly PlayedDeal[];
 }): React.JSX.Element {
   const played = toBulletScore(score);
-  const earlier = scoreBeforeLast(played, score.last);
-  const now = settleBullet(played);
-  const then = settleBullet(earlier);
+  const now = score.standing ?? settleBullet(played);
+  const change = score.last?.standing;
+  const before = change === undefined ? settleBullet(scoreBeforeLast(played, score.last)) : null;
 
   const left = (viewer + 1) % 3;
   const right = (viewer + 2) % 3;
@@ -368,10 +368,13 @@ export function BulletSheet({
       false,
       (score.last?.whists[from]?.[to] ?? 0) !== 0,
     );
-  const label = (seat: number) => ({
-    name: playerName(seat, viewer, names),
-    ...standingParts(now[seat] ?? 0, (now[seat] ?? 0) - (then[seat] ?? 0)),
-  });
+  const label = (seat: number) => {
+    const total = now[seat] ?? 0;
+    return {
+      name: playerName(seat, viewer, names),
+      ...standingParts(total, change?.[seat] ?? total - (before?.[seat] ?? total)),
+    };
+  };
   const fields = pulkaFields;
 
   return (
@@ -729,7 +732,7 @@ export function playerStanding(
   return netWhist(whists, seat) * 3 - poolEdge(mountain, seat) * 10;
 }
 
-/** Renders a {@link playerStanding} value, kept in thirds so 10/3 stays exact. */
+/** Renders the exact fractions in results saved before whole-whist settlement. */
 export function standingText(thirds: number): string {
   if (thirds === 0) {
     return "0";
@@ -833,13 +836,14 @@ export function dealLine(deal: PlayedDeal, names: readonly string[]): string {
     declarer === null
       ? `${deal.number}. ${deal.contract}`
       : `${deal.number}. ${declarer} — ${deal.contract}`;
+  const standing = deal.delta.standing;
   const points = names
-    .map(
-      (name, seat) =>
-        `${name} ${standingText(
-          playerStanding(deal.delta.mountain, deal.delta.whists, seat),
-        )}`,
-    )
+    .map((name, seat) => {
+      const pointsText = standing === undefined
+        ? standingText(playerStanding(deal.delta.mountain, deal.delta.whists, seat))
+        : signed(standing[seat] ?? 0);
+      return `${name} ${pointsText}`;
+    })
     .join(", ");
   const defense = defenseText(deal, names);
   const heading = defense === null ? title : `${title}. ${defense}`;
