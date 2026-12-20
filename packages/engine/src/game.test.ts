@@ -10,7 +10,7 @@ import {
   type GameAction,
   type GameState,
 } from "./game.js";
-import { createBulletScore } from "./scoring.js";
+import { createBulletScore, settlement } from "./scoring.js";
 import { raspasMinimumOrderLevel } from "./settings.js";
 import { createTrickPlay } from "./tricks.js";
 
@@ -2752,4 +2752,86 @@ describe("deal result for the end-of-deal screen", () => {
       expect(gameView(after, seat).deals.at(-1)).toEqual(deal);
     }
   });
+});
+
+describe("results of a whole game", () => {
+  function random(seed: number): () => number {
+    let value = seed >>> 0;
+    return () => {
+      value = (value * 1664525 + 1013904223) >>> 0;
+      return value / 2 ** 32;
+    };
+  }
+
+  function playGame(seed: number): GameState {
+    const pick = random(seed);
+    let state = createGame(
+      { ...settings, throwTalon: seed % 2 === 0, bulletTarget: 10 + (seed % 3) * 5 },
+      seed,
+    );
+    for (let step = 0; step < 20000 && state.phase !== "finished"; step++) {
+      const moves = ([0, 1, 2] as const).flatMap((seat) =>
+        gameView(state, seat)
+          .allowedActions.filter((action) => action.type !== "cancelProposal")
+          .map((action) => ({ seat, action })),
+      );
+      const move = moves[Math.floor(pick() * moves.length)];
+      if (move === undefined) {
+        throw new Error("no seat can act");
+      }
+      state = act(state, move.seat, move.action);
+    }
+    expect(state.phase).toBe("finished");
+    return state;
+  }
+
+  test.each(Array.from({ length: 40 }, (_, seed) => seed))(
+    "seed %i: the deals add up to the final score, and only the rounding is left over",
+    (seed) => {
+      const state = playGame(seed);
+      const total = createBulletScore();
+      const sum = {
+        bullet: [...total.bullet],
+        mountain: [...total.mountain],
+        whists: total.whists.map((row) => [...row]),
+      };
+      for (const deal of state.deals ?? []) {
+        for (const seat of [0, 1, 2] as const) {
+          sum.bullet[seat]! += deal.delta.bullet[seat];
+          sum.mountain[seat]! += deal.delta.mountain[seat];
+          for (const other of [0, 1, 2] as const) {
+            sum.whists[seat]![other]! += deal.delta.whists[seat][other];
+          }
+        }
+      }
+      expect(sum).toEqual({
+        bullet: state.score.bullet,
+        mountain: state.score.mountain,
+        whists: state.score.whists,
+      });
+
+      // In thirds of a вист: the sum of the deals' points without rounding, plus the
+      // rounding correction, is the settlement.
+      const mountain = state.score.mountain;
+      const mountainSum = mountain[0] + mountain[1] + mountain[2];
+      const settled = settlement(state.score);
+      for (const seat of [0, 1, 2] as const) {
+        let whists = 0;
+        for (const other of [0, 1, 2] as const) {
+          if (other !== seat) {
+            whists += state.score.whists[seat][other] - state.score.whists[other][seat];
+          }
+        }
+        const unrounded = (mountainSum - 3 * mountain[seat]) * 10 + whists * 3;
+        const rounding = settled.rounding;
+        const correction =
+          rounding === null
+            ? 0
+            : seat === rounding.seat
+              ? -rounding.mountain * 20 - rounding.whists * 6
+              : rounding.mountain * 10 + rounding.whists * 3;
+        expect(settled.result[seat] * 3).toBe(unrounded + correction);
+      }
+    },
+  );
 });

@@ -45,6 +45,7 @@ import {
   pulkaFields,
   pulkaLines,
   resultsText,
+  settlementLines,
   standingText,
   unplayedNote,
   whistNotes,
@@ -363,7 +364,7 @@ describe("deal points in the results file", () => {
       "+8⅔",
     ]);
 
-    const text = resultsText(names, [0, 0, 0], [
+    const text = resultsText(names, createBulletScore(), [
       {
         number: 1,
         declarer: 0,
@@ -373,6 +374,40 @@ describe("deal points in the results file", () => {
       },
     ]);
     expect(text).toContain("Анна 0, Борис 0, Вера 0");
+  });
+});
+
+describe("settlement in the results file", () => {
+  test("shows the rounding and each player's sum when the гора rounds up", () => {
+    const score = {
+      ...createBulletScore(),
+      bullet: [10, 10, 10] as [number, number, number],
+      mountain: [0, 0, 2] as [number, number, number],
+      whists: [
+        [0, 6, 0],
+        [0, 0, 0],
+        [0, 0, 0],
+      ] as [[number, number, number], [number, number, number], [number, number, number]],
+    };
+    expect(settlementLines(names, score)).toEqual([
+      "Пуля: Анна 10, Борис 10, Вера 10",
+      "Гора: Анна 0, Борис 0, Вера 2, сумма 2",
+      "Висты (кто → на кого): Анна → Борис 6",
+      "Сумма строк раздач: Анна +12⅔, Борис +⅔, Вера −13⅓",
+      "Округление: сумма горы 2 не делится на 3. Гора игрока Вера +1, висты Анна → Вера и Борис → Вера по −3. Поправка к сумме строк: Анна +⅓, Борис +⅓, Вера −⅔",
+      "Средняя гора: 1",
+      "Анна: гора (1 − 0) × 10 = +10, висты +3, итог +13",
+      "Борис: гора (1 − 0) × 10 = +10, висты −9, итог +1",
+      "Вера: гора (1 − 3) × 10 = −20, висты +6, итог −14",
+    ]);
+    expect(resultsText(names, score, [])).toContain("Итог\nАнна +13\nБорис +1\nВера −14\n");
+  });
+
+  test("says when the гора needs no rounding", () => {
+    const score = { ...createBulletScore(), mountain: [0, 3, 6] as [number, number, number] };
+    expect(settlementLines(names, score)).toContain(
+      "Округление не нужно: сумма горы 9 делится на 3",
+    );
   });
 });
 
@@ -410,7 +445,7 @@ describe("results file", () => {
       }),
       played({ number: 6, contract: "Мизер", tricks: [0, 5, 5] }),
     ];
-    const lines = resultsText(names, [0, 0, 0], deals)
+    const lines = resultsText(names, createBulletScore(), deals)
       .split("\n")
       .filter((line) => /^\d+\./.test(line));
 
@@ -448,7 +483,7 @@ describe("results file", () => {
     }
     const files = ([0, 1, 2] as const).map((seat) => {
       const snapshot = view(after, seat);
-      return resultsText(names, [0, 0, 0], snapshot.deals ?? []);
+      return resultsText(names, createBulletScore(), snapshot.deals ?? []);
     });
     expect(after.deals?.[0]?.defense?.roles).toEqual([null, "whist", "pass"]);
     expect(files[0]).toContain("Борис — вист в светлую, Вера — пас");

@@ -1,4 +1,4 @@
-import { settleBullet, type BulletScore } from "@pref/engine";
+import { settleBullet, settlement, type BulletScore } from "@pref/engine";
 
 import type { AuctionBid, GameSnapshot, PlayedDeal } from "./table-types.js";
 import { ContractBadge, playerName } from "./table-utils.js";
@@ -817,14 +817,70 @@ export function plain(value: number): string {
 
 export function resultsText(
   names: readonly string[],
-  settlement: readonly [number, number, number],
+  score: BulletScore,
   deals: readonly PlayedDeal[],
 ): string {
+  const settled = settlement(score);
   const totals = names
-    .map((name, seat) => `${name} ${signed(settlement[seat] ?? 0)}`)
+    .map((name, seat) => `${name} ${signed(settled.result[seat] ?? 0)}`)
     .join("\n");
   const lines = deals.map((deal) => dealLine(deal, names));
-  return `Итог\n${totals}\n\nРаздачи\n${lines.join("\n")}\n`;
+  return `Итог\n${totals}\n\nРасчёт итога\n${settlementLines(names, score).join("\n")}\n\nРаздачи\n${lines.join("\n")}\n`;
+}
+
+/**
+ * How the totals follow from the final пуля, гора and висты, so the file can be checked
+ * by hand. The deal lines add up to the totals before rounding; the rounding of the гора
+ * sum to a multiple of 3 is shown separately with the correction it makes for each player.
+ */
+export function settlementLines(names: readonly string[], score: BulletScore): string[] {
+  const settled = settlement(score);
+  const seats = [0, 1, 2] as const;
+  const list = (value: (seat: 0 | 1 | 2) => string) =>
+    seats.map((seat) => `${names[seat]} ${value(seat)}`).join(", ");
+  const mountainSum = score.mountain[0] + score.mountain[1] + score.mountain[2];
+  const whists = seats.flatMap((seat) =>
+    seats
+      .filter((other) => other !== seat && score.whists[seat][other] !== 0)
+      .map((other) => `${names[seat]} → ${names[other]} ${plain(score.whists[seat][other])}`),
+  );
+  const unrounded = seats.map((seat) =>
+    playerStanding(score.mountain, score.whists, seat),
+  );
+  const lines = [
+    `Пуля: ${list((seat) => plain(score.bullet[seat]))}`,
+    `Гора: ${list((seat) => plain(score.mountain[seat]))}, сумма ${plain(mountainSum)}`,
+    `Висты (кто → на кого): ${whists.length === 0 ? "нет" : whists.join(", ")}`,
+    `Сумма строк раздач: ${list((seat) => standingText(unrounded[seat] ?? 0))}`,
+  ];
+  const rounding = settled.rounding;
+  if (rounding === null) {
+    lines.push(`Округление не нужно: сумма горы ${plain(mountainSum)} делится на 3`);
+  } else {
+    const target = names[rounding.seat];
+    const writers = seats
+      .filter((seat) => seat !== rounding.seat)
+      .map((seat) => `${names[seat]} → ${target}`)
+      .join(" и ");
+    const correction = list((seat) =>
+      standingText((settled.result[seat] ?? 0) * 3 - (unrounded[seat] ?? 0)),
+    );
+    lines.push(
+      `Округление: сумма горы ${plain(mountainSum)} не делится на 3. ` +
+        `Гора игрока ${target} ${signed(rounding.mountain)}, ` +
+        `висты ${writers} по ${signed(rounding.whists)}. ` +
+        `Поправка к сумме строк: ${correction}`,
+    );
+  }
+  lines.push(`Средняя гора: ${plain(settled.average)}`);
+  for (const seat of seats) {
+    const mountainPart = (settled.average - settled.mountain[seat]) * 10;
+    lines.push(
+      `${names[seat]}: гора (${plain(settled.average)} − ${plain(settled.mountain[seat])}) × 10 = ${signed(mountainPart)}, ` +
+        `висты ${signed(netWhist(settled.whists, seat))}, итог ${signed(settled.result[seat])}`,
+    );
+  }
+  return lines;
 }
 
 export function dealLine(deal: PlayedDeal, names: readonly string[]): string {

@@ -12,7 +12,7 @@ import { Opponent, PlayingCard, visibleOpponent } from "./table-cards.js";
 import { Hand } from "./table-hand.js";
 import { BulletDialog, LayoutDialog } from "./table-layout.js";
 import { RulesDialog } from "./table-rules.js";
-import { SeatTriangle, downloadResults, resultsText } from "./table-score.js";
+import { SeatTriangle, downloadResults, resultsText, toBulletScore } from "./table-score.js";
 import { DealLog, SpeechWord, speechEntries, wordsOnStep } from "./table-speech.js";
 import { Talon } from "./table-talon.js";
 import {
@@ -461,7 +461,7 @@ export function GameSnapshotPanel({
                     [0, 1, 2].map(
                       (place) => personName(playerNames, place) ?? `место ${place + 1}`,
                     ),
-                    state.settlement ?? [0, 0, 0],
+                    toBulletScore(state.score),
                     state.deals ?? [],
                   ),
                 )

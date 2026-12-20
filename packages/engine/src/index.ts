@@ -67,9 +67,11 @@ export {
   requiredWhistTricks,
   scoreDeal,
   settleBullet,
+  settlement,
   type BulletScore,
   type ScoreDelta,
   type ScoredDeal,
+  type Settlement,
 } from "./scoring.js";
 export {
   nextRaspasIndex,

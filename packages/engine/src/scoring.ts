@@ -226,7 +226,33 @@ export function isBulletComplete(score: BulletScore, bulletTarget: number): bool
   return score.bullet.every((entry) => entry >= bulletTarget);
 }
 
+/**
+ * The final settlement and the steps behind it, so a results file can show how the
+ * totals follow from the гора and висты. When the гора sum is not divisible by 3, the
+ * largest гора is moved by one point to the nearest multiple (−1 for a remainder of 1,
+ * +1 for 2), and each other player's висты on that player change by 3 in the same
+ * direction to compensate. That rounding is the only part of the result that is not
+ * the sum of the deals' entries.
+ */
+export interface Settlement {
+  readonly result: [number, number, number];
+  /** The гора after rounding. Its sum is divisible by 3. */
+  readonly mountain: ScoreTriple;
+  /** The висты after rounding. */
+  readonly whists: readonly [WhistRow, WhistRow, WhistRow];
+  readonly average: number;
+  readonly rounding: {
+    readonly seat: Seat;
+    readonly mountain: 1 | -1;
+    readonly whists: 3 | -3;
+  } | null;
+}
+
 export function settleBullet(score: BulletScore): [number, number, number] {
+  return settlement(score).result;
+}
+
+export function settlement(score: BulletScore): Settlement {
   const mountain: [number, number, number] = [...score.mountain];
   const whists: [
     [number, number, number],
@@ -235,6 +261,7 @@ export function settleBullet(score: BulletScore): [number, number, number] {
   ] = [[...score.whists[0]], [...score.whists[1]], [...score.whists[2]]];
   let sum = mountain[0] + mountain[1] + mountain[2];
   const remainder = ((sum % 3) + 3) % 3;
+  let rounding: Settlement["rounding"] = null;
   if (remainder !== 0) {
     const trimmed = seatToTrim(mountain);
     const delta = remainder === 1 ? -1 : 1;
@@ -246,6 +273,7 @@ export function settleBullet(score: BulletScore): [number, number, number] {
       }
     }
     sum += delta;
+    rounding = { seat: trimmed, mountain: delta, whists: whistDelta };
   }
   const average = sum / 3;
   const result: [number, number, number] = [0, 0, 0];
@@ -258,7 +286,7 @@ export function settleBullet(score: BulletScore): [number, number, number] {
       result[seat] += whists[seat][other] - whists[other][seat];
     }
   }
-  return result;
+  return { result, mountain, whists, average, rounding };
 }
 
 function awardBullet(

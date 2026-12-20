@@ -9,6 +9,7 @@ import {
   scoreOpenTalon,
   scoreTalonThrow,
   settleBullet,
+  settlement,
   type BulletScore,
   type ScoredDeal,
 } from "./scoring.js";
@@ -683,6 +684,31 @@ describe("bullet scoring", () => {
     });
     expect(added).toEqual([7, 7, -14]);
     expect(added[0] + added[1] + added[2]).toBe(0);
+  });
+
+  test("reports the rounding step behind the settlement", () => {
+    const whists = [
+      [0, 4, 0],
+      [0, 0, 0],
+      [0, 0, 0],
+    ] as const;
+    expect(settlement({ ...createBulletScore(), mountain: [0, 4, 6], whists })).toEqual({
+      result: [37, -11, -26],
+      mountain: [0, 4, 5],
+      whists: [
+        [0, 4, 3],
+        [0, 0, 3],
+        [0, 0, 0],
+      ],
+      average: 3,
+      rounding: { seat: 2, mountain: -1, whists: 3 },
+    });
+    expect(settlement({ ...createBulletScore(), mountain: [0, 0, 2] }).rounding).toEqual({
+      seat: 2,
+      mountain: 1,
+      whists: -3,
+    });
+    expect(settlement({ ...createBulletScore(), mountain: [0, 3, 6] }).rounding).toBeNull();
   });
 
   test("finishes only when every player reaches the target", () => {
