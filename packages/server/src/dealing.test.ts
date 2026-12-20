@@ -17,7 +17,9 @@ describe("server-owned deals", () => {
       } finally { clock.mockRestore(); }
       const first = (server.getTable(a.tableId)!.state as GameState).dealtCards;
       const second = (server.getTable(b.tableId)!.state as GameState).dealtCards;
-      expect(first).not.toEqual(second);
+      expect([first.hands, first.talon]).not.toEqual([second.hands, second.talon]);
+      expect([0, 1, 2]).toContain(first.roundingSeat);
+      expect([0, 1, 2]).toContain(second.roundingSeat);
       const cards = [...first.hands.flat(), ...first.talon];
       expect(cards).toHaveLength(32);
       expect(new Set(cards.map(c => `${c.suit}:${c.rank}`)).size).toBe(32);

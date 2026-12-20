@@ -55,7 +55,7 @@ import {
 } from "@pref/engine";
 import WebSocket, { WebSocketServer } from "ws";
 import { AuthRateLimiter, SESSION_TTL_MS } from "./auth.js";
-import { secureDeal } from "./dealing.js";
+import { secureDeal, withRoundingSeat } from "./dealing.js";
 import { cloneTable, loadTables, writeTable, type Table } from "./tables.js";
 
 export class GameServer {
@@ -474,7 +474,7 @@ export class GameServer {
     const transition = isGameState(table.state)
       ? command.type === "gameAction"
         ? applyGameAction(
-            table.state,
+            withRoundingSeat(table.state),
             command.seat,
             command.payload.action,
             this.dealSource,

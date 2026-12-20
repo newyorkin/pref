@@ -10,7 +10,7 @@ import {
   type GameAction,
   type GameState,
 } from "./game.js";
-import { createBulletScore } from "./scoring.js";
+import { createBulletScore, scoreOpenTalon } from "./scoring.js";
 import { raspasMinimumOrderLevel } from "./settings.js";
 import { createTrickPlay } from "./tricks.js";
 
@@ -625,6 +625,7 @@ describe("complete game state", () => {
         dealtCards: {
           hands: [original, [card("hearts", 7)], [card("clubs", 7)]],
           talon: [...talon],
+          roundingSeat: 2,
         },
       }),
       2,
@@ -641,6 +642,7 @@ describe("complete game state", () => {
     );
     expect(state.score.mountain).toEqual([0, 0, 0]);
     expect(state.score.last.bullet).toEqual([0, 0, 1]);
+    expect(gameView(state, 0).score.last.standing).toEqual([0, 0, 0]);
     expect(state.talon?.hands[0]).toEqual([...original, ...talon]);
     expect(gameView(state, 0).allowedActions[0]).toEqual({
       type: "throwTalon",
@@ -667,6 +669,7 @@ describe("complete game state", () => {
         dealtCards: {
           hands: [original, [card("hearts", 7)], [card("clubs", 7)]],
           talon: [...talon],
+          roundingSeat: 1,
         },
       }),
       2,
@@ -694,12 +697,16 @@ describe("complete game state", () => {
     expect(gameView(state, 1).facedTalon).toBe(true);
     expect(gameView(state, 0).speech.at(-1)?.word).toBe("прикуп в лицо");
     const thrown = state;
+    expect(gameView(thrown, 0).score.last.standing).toEqual([7, 6, -13]);
 
-    state = act(state, 0, { type: "withoutThree" });
+    state = act(JSON.parse(JSON.stringify(thrown)) as GameState, 0, { type: "withoutThree" });
+    expect(state.dealNumber).toBe(1);
     expect(state.score.bullet).toEqual([0, 0, 2]);
     expect(state.score.mountain).toEqual([6, 0, 2]);
     expect(state.score.last.bullet).toEqual([0, 0, 2]);
     expect(state.score.last.mountain).toEqual([6, 0, 2]);
+    expect(gameView(state, 2).score.standing).toEqual([-33, 26, 7]);
+    expect(state.deals?.at(-1)?.delta.standing).toEqual([-33, 26, 7]);
 
     const ownDeal: GameState = {
       ...thrown,
@@ -726,6 +733,30 @@ describe("complete game state", () => {
     expect(gameView(ownDeal, 0).allowedActions[0]).not.toEqual({
       type: "throwTalon",
     });
+  });
+
+  test("continues an old game from its opening score without counting the talon twice", () => {
+    const opening = {
+      ...createBulletScore(),
+      bullet: [9, 10, 10],
+      mountain: [3, 0, 0],
+    } as const;
+    const talon = [{ suit: "spades", rank: 14 }, { suit: "hearts", rank: 14 }] as const;
+    const state = act(boughtDeal({
+      dealNumber: 7,
+      score: opening,
+      dealtCards: { hands: [[], [], []], talon },
+    }), 2, { type: "auction", action: { type: "pass" } });
+    expect(state.score).toBe(opening);
+
+    // The old convention awarded these aces even when the dealer was declarer.
+    const restored = { ...state, score: scoreOpenTalon(opening, 0, talon, 10) };
+    expect(restored.score.last.mountain).toEqual([-1, 0, 0]);
+
+    const discarded = act(restored, 0, { type: "discard", cards: talon });
+    const finished = act(discarded, 0, { type: "withoutThree" });
+    expect(finished.deals?.at(-1)?.delta.standing).toEqual([-33, 16, 17]);
+    expect(gameView(finished, 2).settlement).toEqual([-53, 26, 27]);
   });
 
   test("a miser, raspas, or a table without the convention writes no talon aces", () => {

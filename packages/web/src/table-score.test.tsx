@@ -263,7 +263,7 @@ describe("end-of-deal result", () => {
   });
 });
 
-/** Scores the deals one by one with the engine, as the server does. */
+/** Builds the raw score entries and deal history. */
 function scoreDeals(
   scored: readonly ScoredDeal[],
   bulletTarget = 10,
@@ -285,7 +285,7 @@ function scoreDeals(
 }
 
 function sheet(
-  score: BulletScore,
+  score: Omit<BulletScore, "last"> & { last?: BulletScore["last"] },
   deals: readonly PlayedDeal[],
   viewer = 0,
   bulletTarget = 10,
@@ -301,6 +301,69 @@ function sheet(
     />,
   );
 }
+
+function pulkaLabelsBySeat(markup: string, viewer: number): string[] {
+  const labels = [...markup.matchAll(/<text[^>]*class="pulka-name[^"]*"[^>]*>(.*?)<\/text>/g)];
+  // The labels are drawn for the left player, right player, and viewer.
+  return [0, 1, 2].map((seat) => labels[(seat - viewer + 5) % 3]?.[1] ?? "");
+}
+
+describe("recorded deal changes on the pulka", () => {
+  test("shows the recorded +34 on the pulka and in the exported deal and total", () => {
+    const opening = createBulletScore();
+    const tricks = [0, 4, 6] as const;
+    const raw = scoreDeal(opening, { type: "raspas", tricks, multiplier: 1 });
+    expect(settleBullet(raw)[0]).toBe(33);
+    const score = scoreSince(opening, raw, 0);
+    const deals = [played({
+      declarer: null,
+      contract: "Распасы",
+      tricks: [...tricks],
+      delta: JSON.parse(JSON.stringify(score.last)) as PlayedDeal["delta"],
+    })];
+
+    for (const viewer of [0, 1, 2]) {
+      const markup = sheet(score, deals, viewer);
+      const labels = pulkaLabelsBySeat(markup, viewer);
+      expect(labels[0]).toContain('> +34</tspan>');
+      expect(labels[0]).toContain("(+34)");
+      expect(labels[1]).toContain("(−7)");
+      expect(labels[2]).toContain("(−27)");
+      expect(markup).not.toContain("Поправка округления");
+    }
+
+    const text = resultsText(names, settleBullet(score), deals);
+    expect(text).toContain("Итог\nАнна +34\nБорис −7\nВера −27\n");
+    expect(text).toContain("Взяток: Анна 0, Борис 4, Вера 6. Анна +34, Борис −7, Вера −27");
+  });
+
+  test("subtracts the excess whist directly from the selected player's change", () => {
+    const empty = createBulletScore();
+    const raw = {
+      ...empty,
+      mountain: [0, 0, 2],
+      whists: [[0, 0, 27], zeros(), zeros()],
+    } as const;
+    const markup = sheet(scoreSince(empty, raw, 0), []);
+    const labels = pulkaLabelsBySeat(markup, 0);
+    expect(standingText(playerStanding(raw.mountain, raw.whists, 0))).toBe("+33⅔");
+    expect(labels[0]).toContain("(+33)");
+    expect(labels[1]).toContain("(+7)");
+    expect(labels[2]).toContain("(−40)");
+  });
+
+  test("keeps the existing rendering for snapshots without saved whole-whist results", () => {
+    const { bullet, whists, last } = createBulletScore();
+    const score = { bullet, whists, mountain: [0, 3, 6] } as const;
+    const markup = sheet({ ...score, last: { ...last, mountain: score.mountain } }, []);
+    const labels = pulkaLabelsBySeat(markup, 0);
+    expect(labels[0]).toContain("(+30)");
+    expect(labels[1]).not.toContain("pulka-quiet");
+    expect(labels[2]).toContain("(−30)");
+    expect(markup).not.toContain("Поправка округления");
+    expect(sheet(score, [])).not.toContain("pulka-quiet");
+  });
+});
 
 /**
  * Every bullet, mountain and whist entry of the sheet in drawing order: the left player's

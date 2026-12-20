@@ -8,6 +8,8 @@ export interface ScoreDelta {
   readonly bullet: ScoreTriple;
   readonly mountain: ScoreTriple;
   readonly whists: readonly [WhistRow, WhistRow, WhistRow];
+  /** The deal's whole-whist result, including its rounding remainder. */
+  readonly standing?: ScoreTriple;
 }
 
 export interface BulletScore {
@@ -15,6 +17,8 @@ export interface BulletScore {
   readonly mountain: ScoreTriple;
   readonly whists: readonly [WhistRow, WhistRow, WhistRow];
   readonly last: ScoreDelta;
+  /** The running whole-whist total. Absent in older saved games. */
+  readonly standing?: ScoreTriple;
 }
 
 export type ScoredDeal =
@@ -197,8 +201,8 @@ export function scoreTalonThrow(score: BulletScore, dealer: Seat): BulletScore {
   return withLast(score, next);
 }
 
-export function scoreSince(baseline: BulletScore, score: BulletScore): BulletScore {
-  return {
+export function scoreSince(baseline: BulletScore, score: BulletScore, roundingSeat?: Seat): BulletScore {
+  const scored: BulletScore = {
     bullet: score.bullet,
     mountain: score.mountain,
     whists: score.whists,
@@ -211,6 +215,16 @@ export function scoreSince(baseline: BulletScore, score: BulletScore): BulletSco
         diffTriple(score.whists[2], baseline.whists[2]),
       ],
     },
+  };
+  if (roundingSeat === undefined) {
+    return scored;
+  }
+  const change = roundedStanding(scored.last, roundingSeat);
+  const before = settleBullet(baseline);
+  return {
+    ...scored,
+    standing: [before[0] + change[0], before[1] + change[1], before[2] + change[2]],
+    last: { ...scored.last, standing: change },
   };
 }
 
@@ -227,37 +241,27 @@ export function isBulletComplete(score: BulletScore, bulletTarget: number): bool
 }
 
 export function settleBullet(score: BulletScore): [number, number, number] {
-  const mountain: [number, number, number] = [...score.mountain];
-  const whists: [
-    [number, number, number],
-    [number, number, number],
-    [number, number, number],
-  ] = [[...score.whists[0]], [...score.whists[1]], [...score.whists[2]]];
-  let sum = mountain[0] + mountain[1] + mountain[2];
-  const remainder = ((sum % 3) + 3) % 3;
-  if (remainder !== 0) {
-    const trimmed = seatToTrim(mountain);
-    const delta = remainder === 1 ? -1 : 1;
-    mountain[trimmed] += delta;
-    const whistDelta = remainder === 1 ? 3 : -3;
-    for (const other of SEATS) {
-      if (other !== trimmed) {
-        whists[other][trimmed] += whistDelta;
-      }
-    }
-    sum += delta;
-  }
-  const average = sum / 3;
+  return score.standing === undefined
+    ? roundedStanding(score, legacyRoundingSeat(score.mountain))
+    : [...score.standing];
+}
+
+function roundedStanding(
+  { mountain, whists }: Pick<ScoreDelta, "mountain" | "whists">,
+  roundingSeat: Seat,
+): [number, number, number] {
+  const sum = mountain[0] + mountain[1] + mountain[2];
   const result: [number, number, number] = [0, 0, 0];
   for (const seat of SEATS) {
-    result[seat] += (average - mountain[seat]) * 10;
+    result[seat] = Math.round(((sum - SEATS.length * mountain[seat]) * 10) / SEATS.length);
     for (const other of SEATS) {
-      if (other === seat) {
-        continue;
+      if (other !== seat) {
+        result[seat] += whists[seat][other] - whists[other][seat];
       }
-      result[seat] += whists[seat][other] - whists[other][seat];
     }
   }
+  // The exact balances sum to zero. Assign the missing or excess whist once.
+  result[roundingSeat] -= result[0] + result[1] + result[2];
   return result;
 }
 
@@ -317,7 +321,7 @@ function helperOrder(
   return [right, left];
 }
 
-function seatToTrim(mountain: readonly [number, number, number]): Seat {
+function legacyRoundingSeat(mountain: ScoreTriple): Seat {
   let chosen: Seat = 0;
   for (const seat of SEATS) {
     if (mountain[seat] > mountain[chosen]) {

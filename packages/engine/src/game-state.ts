@@ -8,7 +8,7 @@ import type {
   PlayedDeal,
   SpeechDeal,
 } from "./game-types.js";
-import { type BulletScore } from "./scoring.js";
+import { scoreSince, type BulletScore } from "./scoring.js";
 
 export function rememberLayout(state: GameState): DealLayout {
   return {
@@ -30,7 +30,10 @@ export function startDeal(
   speechLog: readonly SpeechDeal[] = [],
   suppliedDeal?: Deal,
 ): GameState {
-  const dealtCards = suppliedDeal ?? deal(seed + dealNumber);
+  const cards = suppliedDeal ?? deal(seed + dealNumber);
+  const dealtCards = cards.roundingSeat === undefined
+    ? { ...cards, roundingSeat: Math.floor(Math.random() * 3) as Seat }
+    : cards;
   return {
     settings,
     phase: "auction",
@@ -52,6 +55,14 @@ export function startDeal(
     deals,
     speechLog,
   };
+}
+
+export function scoreInDeal(state: GameState, score: BulletScore): BulletScore {
+  return scoreSince(
+    state.scoreAtDealStart ?? state.score,
+    score,
+    state.dealtCards.roundingSeat ?? firstLeader(state.dealNumber),
+  );
 }
 
 export function currentHands(

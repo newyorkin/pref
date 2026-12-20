@@ -1,6 +1,6 @@
 import { type AuctionResult, type Seat } from "./auction.js";
 import { type Deal } from "./deck.js";
-import { rememberLayout, startDeal } from "./game-state.js";
+import { rememberLayout, scoreInDeal, startDeal } from "./game-state.js";
 import type {
   DealDefense,
   DealDefenseRole,
@@ -10,7 +10,6 @@ import type {
 import {
   isBulletComplete,
   scoreDeal,
-  scoreSince,
   type BulletScore,
   type ScoredDeal,
 } from "./scoring.js";
@@ -139,9 +138,8 @@ export function closeScoredDeal(
   if (auctionResult === null) {
     throw new Error("Cannot finish a deal without a result");
   }
-  const baseline = state.scoreAtDealStart ?? state.score;
-  const score = scoreSince(
-    baseline,
+  const score = scoreInDeal(
+    state,
     scoreDeal(state.score, scoredDeal, state.settings.bulletTarget),
   );
   const raspasIndex = raspasIndexAfterDeal(state, auctionResult, takenGame);

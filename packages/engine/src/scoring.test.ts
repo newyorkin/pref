@@ -7,6 +7,7 @@ import {
   requiredWhistTricks,
   scoreDeal,
   scoreOpenTalon,
+  scoreSince,
   scoreTalonThrow,
   settleBullet,
   type BulletScore,
@@ -668,7 +669,7 @@ describe("bullet scoring", () => {
     expect(result[0] + result[1] + result[2]).toBe(0);
   });
 
-  test("trims one mountain point when the sum is not divisible by 3", () => {
+  test("keeps the legacy settlement when the mountain sum is not divisible by 3", () => {
     const result = settleBullet({
       ...createBulletScore(),
       mountain: [1, 1, 2],
@@ -683,6 +684,35 @@ describe("bullet scoring", () => {
     });
     expect(added).toEqual([7, 7, -14]);
     expect(added[0] + added[1] + added[2]).toBe(0);
+  });
+
+  test.each([
+    { mountain: [0, 4, 6], seat: 0, expected: [34, -7, -27] },
+    { mountain: [0, 4, 6], seat: 1, expected: [33, -6, -27] },
+    { mountain: [0, 4, 6], seat: 2, expected: [33, -7, -26] },
+    { mountain: [2, 0, 0], seat: 0, expected: [-14, 7, 7] },
+    { mountain: [1, 0, 0], seat: 2, expected: [-7, 3, 4] },
+    { mountain: [3, 0, 0], seat: 2, expected: [-20, 10, 10] },
+  ] as const)("records whole zero-sum whists for $mountain and seat $seat", ({ mountain, seat, expected }) => {
+    const opening = createBulletScore();
+    const score = scoreSince(opening, { ...opening, mountain }, seat);
+    expect(score.last.standing).toEqual(expected);
+    expect(settleBullet(score)).toEqual(expected);
+    expect(score.mountain).toEqual(mountain);
+  });
+
+  test("keeps an awarded whist in the total after saving and scoring another deal", () => {
+    const opening = createBulletScore();
+    const deal: ScoredDeal = { type: "raspas", tricks: [0, 4, 6], multiplier: 1 };
+    const first = scoreSince(opening, scoreDeal(opening, deal), 0);
+    const restored = JSON.parse(JSON.stringify(first)) as BulletScore;
+    const raw = scoreDeal(restored, deal);
+    const second = scoreSince(restored, raw, 2);
+
+    expect(restored.last.standing).toEqual([34, -7, -27]);
+    expect(second.last.standing).toEqual([33, -7, -26]);
+    expect(settleBullet(second)).toEqual([67, -14, -53]);
+    expect(settleBullet(raw)).toEqual([67, -13, -54]);
   });
 
   test("finishes only when every player reaches the target", () => {

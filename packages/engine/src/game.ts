@@ -24,6 +24,7 @@ import {
   dealerSeat,
   firstLeader,
   reject,
+  scoreInDeal,
   startDeal,
 } from "./game-state.js";
 import type {
@@ -57,7 +58,6 @@ import {
 import {
   createBulletScore,
   scoreOpenTalon,
-  scoreSince,
   scoreTalonThrow,
   settleBullet,
   type BulletScore,
@@ -211,6 +211,7 @@ export function applyGameAction(
       auctionResult,
       talon,
       score,
+      scoreAtDealStart: state.scoreAtDealStart ?? state.score,
     });
   }
 
@@ -625,10 +626,7 @@ function throwTalonInFace(
     continueAfterDiscard(
       voiced,
       { ...transition.state, faced: true },
-      scoreSince(
-        state.scoreAtDealStart ?? state.score,
-        scoreTalonThrow(state.score, dealerSeat(state.dealNumber)),
-      ),
+      scoreInDeal(state, scoreTalonThrow(state.score, dealerSeat(state.dealNumber))),
       dealSource,
     ),
   );
@@ -651,7 +649,7 @@ function openedTalonScore(state: GameState, result: AuctionResult): BulletScore 
   if (scored === state.score) {
     return state.score;
   }
-  return scoreSince(state.scoreAtDealStart ?? state.score, scored);
+  return scoreInDeal(state, scored);
 }
 
 function canThrowTalon(state: GameState, seat: Seat): boolean {
@@ -675,6 +673,7 @@ function continueAfterDiscard(
     ...state,
     phase: "order",
     score,
+    scoreAtDealStart: state.scoreAtDealStart ?? state.score,
     talon,
   };
 }
