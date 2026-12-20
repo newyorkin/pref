@@ -230,8 +230,8 @@ export function isBulletComplete(score: BulletScore, bulletTarget: number): bool
  * The final settlement and the steps behind it, so a results file can show how the
  * totals follow from the гора and висты. When the гора sum is not divisible by 3, the
  * largest гора is moved by one point to the nearest multiple (−1 for a remainder of 1,
- * +1 for 2), and each other player's висты on that player change by 3 in the same
- * direction to compensate. That rounding is the only part of the result that is not
+ * +1 for 2), and to compensate each other player's висты on that player go the other
+ * way by 3 (+3 when the гора goes down, −3 when it goes up). That rounding is the only part of the result that is not
  * the sum of the deals' entries.
  */
 export interface Settlement {

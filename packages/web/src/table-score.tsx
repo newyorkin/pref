@@ -863,7 +863,7 @@ export function settlementLines(names: readonly string[], score: BulletScore): s
       .map((seat) => `${names[seat]} → ${target}`)
       .join(" и ");
     const correction = list((seat) =>
-      standingText((settled.result[seat] ?? 0) * 3 - (unrounded[seat] ?? 0)),
+      standingText(settled.result[seat] * 3 - (unrounded[seat] ?? 0)),
     );
     lines.push(
       `Округление: сумма горы ${plain(mountainSum)} не делится на 3. ` +
